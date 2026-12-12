@@ -16,6 +16,7 @@ from unicorn import *
 from unicorn.x86_const import *
 sys.path.insert(0, os.path.dirname(__file__))
 from macho import MachO
+from ppm import read_ppm
 
 ROOT = Path(__file__).resolve().parents[1] / 'original' / 'payload'
 BIN = ROOT / 'usr/lib/cups/filter/rastertofargoHDP5000'
@@ -564,33 +565,6 @@ CXX = {
     '__Unwind_Resume': 'cxx_unhandled',
     '___error': 'ferror',
 }
-
-def read_ppm(path):
-    d = open(path, 'rb').read()
-    toks, i = [], 0
-    while len(toks) < 4:
-        while d[i:i+1].isspace(): i += 1
-        if d[i:i+1] == b'#':
-            end = d.find(b'\n', i)
-            if end < 0:
-                raise ValueError(f'{path}: incomplete PPM header')
-            i = end + 1
-            continue
-        j = i
-        while j < len(d) and not d[j:j+1].isspace(): j += 1
-        if j == len(d):
-            raise ValueError(f'{path}: incomplete PPM header')
-        toks.append(d[i:j]); i = j
-    assert toks[0] == b'P6', 'need binary PPM (P6)'
-    w, h = int(toks[1]), int(toks[2])
-    start = i + 1
-    size = w * h * 3
-    if d[i:i+2] == b'\r\n' and len(d) - start == size + 1:
-        start += 1
-    pixels = d[start:]
-    if len(pixels) != size:
-        raise ValueError(f'{path}: expected {size} bytes of RGB data, got {len(pixels)}')
-    return w, h, pixels
 
 if __name__ == '__main__':
     if len(sys.argv) < 3: sys.exit(__doc__)
