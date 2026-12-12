@@ -4,17 +4,9 @@
 usage: ppm2raster.py out.ras page1.ppm [page2.ppm ...]"""
 import struct, sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'emu'))
-def read_ppm(path):
-    d = open(path, 'rb').read(); toks, i = [], 0
-    while len(toks) < 4:
-        while d[i:i+1].isspace(): i += 1
-        if d[i:i+1] == b'#':
-            while d[i:i+1] != b'\n': i += 1
-            continue
-        j = i
-        while not d[j:j+1].isspace(): j += 1
-        toks.append(d[i:j]); i = j
-    w, h = int(toks[1]), int(toks[2]); return w, h, d[i+1:i+1+w*h*3]
+from ppm import read_ppm
+
+
 def header(w, h):
     hdr = bytearray(1796)
     def u(off, v): struct.pack_into('<I', hdr, off, v)
