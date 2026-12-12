@@ -11,14 +11,16 @@ usage: run_original.py <input.rgb|.ppm> <out.prn> [cups options...]
    RGB CUPS raster page at 300 dpi. Several PPMs separated by ',' = several pages.
 """
 import math, os, struct, sys, time
+from pathlib import Path
 from unicorn import *
 from unicorn.x86_const import *
 sys.path.insert(0, os.path.dirname(__file__))
 from macho import MachO
 
-ROOT = os.path.expanduser('~/hdp/original/payload')
-BIN = f'{ROOT}/usr/lib/cups/filter/rastertofargoHDP5000'
-PPD = f'{ROOT}/usr/share/cups/model/HDP5000.ppd'
+ROOT = Path(__file__).resolve().parents[1] / 'original' / 'payload'
+BIN = ROOT / 'usr/lib/cups/filter/rastertofargoHDP5000'
+GUEST_PPD = '/usr/share/cups/model/HDP5000.ppd'
+PPD = ROOT / GUEST_PPD.lstrip('/')
 TRACE = os.environ.get('EMU_TRACE')
 
 HEAP, HEAP_SIZE = 0x10000000, 0x30000000
@@ -283,7 +285,7 @@ class Emu:
     def fgetenv(self):
         name = self.cstr(self.arg(0)).decode()
         val = {'CUPS_SERVERROOT': '/etc/cups', 'CUPS_DATADIR': '/usr/share/cups'}.get(name)
-        if name == 'PPD': val = PPD
+        if name == 'PPD': val = GUEST_PPD
         if val is None: return 0
         p = self.alloc_misc(len(val) + 1); self.put_cstr(p, val.encode()); return p
     def ferror(self): return self.errno_addr
@@ -343,7 +345,7 @@ class Emu:
 
     # files -------------------------------------------------------------
     def _path(self, p):
-        if p.startswith('/usr/share/') or p.startswith('/usr/lib/'): return ROOT + p
+        if p.startswith(('/usr/share/', '/usr/lib/')): return ROOT / p.lstrip('/')
         if p.endswith('HDP5000.ppd'): return PPD
         return p
     def new_file(self, obj):
@@ -351,7 +353,7 @@ class Emu:
     def ffopen(self):
         p = self._path(self.cstr(self.arg(0)).decode()); mode = self.cstr(self.arg(1)).decode()
         if 'w' in mode or 'a' in mode:
-            if p.startswith('/var/log') or p.startswith('/tmp'):
+            if str(p).startswith(('/var/log', '/tmp')):
                 return self.new_file(open(os.devnull, 'wb'))
         try: return self.new_file(open(p, mode.replace('t', '') + ('b' if 'b' not in mode else '')))
         except OSError: return 0
@@ -569,14 +571,26 @@ def read_ppm(path):
     while len(toks) < 4:
         while d[i:i+1].isspace(): i += 1
         if d[i:i+1] == b'#':
-            while d[i:i+1] != b'\n': i += 1
+            end = d.find(b'\n', i)
+            if end < 0:
+                raise ValueError(f'{path}: incomplete PPM header')
+            i = end + 1
             continue
         j = i
-        while not d[j:j+1].isspace(): j += 1
+        while j < len(d) and not d[j:j+1].isspace(): j += 1
+        if j == len(d):
+            raise ValueError(f'{path}: incomplete PPM header')
         toks.append(d[i:j]); i = j
     assert toks[0] == b'P6', 'need binary PPM (P6)'
     w, h = int(toks[1]), int(toks[2])
-    return w, h, d[i+1:i+1+w*h*3]
+    start = i + 1
+    size = w * h * 3
+    if d[i:i+2] == b'\r\n' and len(d) - start == size + 1:
+        start += 1
+    pixels = d[start:]
+    if len(pixels) != size:
+        raise ValueError(f'{path}: expected {size} bytes of RGB data, got {len(pixels)}')
+    return w, h, pixels
 
 if __name__ == '__main__':
     if len(sys.argv) < 3: sys.exit(__doc__)

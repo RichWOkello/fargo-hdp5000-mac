@@ -94,8 +94,34 @@ cd lifter && ../.venv/bin/python lift.py ../original/payload/usr/lib/cups/filter
 make -j ARCH="-arch arm64 -arch x86_64"
 ```
 
-Then re-run `tests/compare_sweep.sh` to confirm the output still matches, and re-run
-the `pkgbuild` step (see NOTES.md).
+Then compare the rebuilt filter with the checked-in references and re-run the
+`pkgbuild` step (see NOTES.md).
+
+## Offline driver regression checks
+
+On Windows, Linux, or macOS, install [Unicorn](https://pypi.org/project/unicorn/)
+in your Python environment and run a sample color-bars job:
+
+```sh
+python -m pip install unicorn
+python tests/check_reference.py --case default
+```
+
+The Python runner emulates the original driver using the payload in this clone
+and compares the resulting print stream byte for byte. The `bars`, `white`, and
+`stress` suites cover 59 reference jobs, including mixed-page duplex, ICC color
+matching, lamination, and magnetic-stripe encoding. Pass `--suite stress`, for
+example, to run that entire suite. A failed job or byte mismatch returns a
+nonzero exit status.
+
+To compare a rebuilt filter on a system that can run it, pass its executable:
+
+```sh
+python tests/check_reference.py --filter lifter/build/rastertohdp5000
+```
+
+The emulator check uses saved inputs and print streams. The rebuilt-filter check
+requires a compatible build, and physical print quality requires the printer.
 
 ## Licensing note
 
